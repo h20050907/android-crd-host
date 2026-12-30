@@ -1,0 +1,15 @@
+# Build artifacts
+classes/
+compiled-res.zip
+crd-dex.zip
+crd-unsigned.apk
+*.apk
+src/local/mix4/crd/R.java
+
+# Local / secrets
+*.p12
+*.jks
+*.keystore
+host#*.json
+*.log
+staging/
