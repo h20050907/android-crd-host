@@ -35,7 +35,7 @@ Android host (root)
 ### 安裝與設定
 
 裝置端前置需求：
-- Root 權限（Magisk）與啟用 `CONFIG_BINFMT_MISC=y` 的核心
+- Root 權限（Magisk）；核心有 `CONFIG_BINFMT_MISC=y` 時使用 `binfmt_misc`，**沒有的話**會自動改用 `proot` 模式：需安裝 `proot` 與 ARM64 版 `qemu-x86_64-static`（Termux 可用 `pkg install proot qemu-user-x86-64`，或用環境變數 `PROOT_BIN` / `QEMU_BIN` 指定路徑）
 - 在 `/data/local/crd-rootfs` 中建置好 Debian Bookworm `amd64`，並安裝 `qemu-x86_64-static`、`chrome-remote-desktop_*.deb`、`xvfb`、`dbus-x11`、`x11-xserver-utils`、`python3`
 - `/data/local/crd/scrcpy-server.jar`（v5.0.1）
 - Termux `clang`（僅在首次編譯 `root_fb_server` 時需要）
@@ -84,7 +84,8 @@ chmod 755 /data/local/crd/root_fb_server /data/local/crd/crd-ctl.sh /data/local/
 - **無 IPv4 介面時的 glibc `AI_ADDRCONFIG` 問題**：若關閉 Wi-Fi，`getaddrinfo("127.0.0.1")` 會回傳 `EAI_ADDRFAMILY` 錯誤。執行 `apt` 期間可在 `dummy0` 暫時加上一個 IPv4 位址來繞過。
 - **QEMU 下的 AV1 軟體編碼效能問題**：桌面版 Chrome 預設會協商使用 AV1，在 `qemu-x86_64-static` 下負載極高。若用戶端側邊欄提供選項，請將視訊編碼器切換為 `VP8`。
 - **HyperOS 鎖定畫面 PIN 碼輸入黑畫面**：Android 14 / HyperOS 即使對 root 的 `/system/bin/screencap` 也會遮蔽 `keyguard_pin_view`。需要停用 `FLAG_SECURE`（例如透過 LSPosed + HyperCeiler，並將設定檔同步至 `/data/misc/<uuid>/prefs/com.sevtinge.hyperceiler/`）。
-- **解析度調整**：`root_fb_server.c` 針對 `1080x2400 -> 360x800` 提供快速路徑，其他解析度或旋轉方向則會退回維持長寬比的通用路徑。若要修改解析度，請同步調整 `OUT_W`/`OUT_H`、`TARGET_W`/`TARGET_H` 與 `Xvfb` 模式。
+- **解析度調整**：`root_fb_server.c` 針對 `1080x2400 -> 360x800` 提供快速路徑，其他解析度或旋轉方向則會退回維持長寬比的通用路徑。`crd-ctl.sh` 會從 `wm size` 自動偵測裝置解析度（`DEV_W`/`DEV_H`，可手動覆寫）並傳給 bridge 對應觸控座標；顯示名稱預設取 `ro.product.model`（可用 `CRD_DISPLAY_NAME` 覆寫）。若要修改輸出解析度，請同步調整 `OUT_W`/`OUT_H`、`TARGET_W`/`TARGET_H` 與 `Xvfb` 模式。
+- **核心沒有 `CONFIG_BINFMT_MISC`（proot 模式）**：`crd-ctl.sh` 會偵測 `/proc/filesystems`，無法使用 `binfmt_misc` 時改以 `proot -q <ARM64 qemu-x86_64> -r <rootfs> -b /dev -b /proc -b /sys` 執行；CRD 主機以 `proot -i 1000:1000` 模擬 `crd` 使用者（proot 內 `setpriv` 無法設定 uid）。此模式較慢，已在 realme 5i RMX2030（crDroid 12.14 / Android 16、kernel 4.14 無 `BINFMT_MISC`、Magisk 31.1、Termux arm64 `proot` + `qemu-user-x86-64`）驗證過 x86_64 執行路徑。
 - **App Root 權限**：`local.mix4.crd` 會呼叫 `su`。若 Magisk 設為自動拒絕，請至 Magisk → Superuser 手動授權。
 
 ### 授權條款
@@ -126,7 +127,7 @@ Android host (root)
 ### Setup
 
 Prerequisites on device:
-- Root (Magisk), `CONFIG_BINFMT_MISC=y`
+- Root (Magisk). When the kernel has `CONFIG_BINFMT_MISC=y`, `binfmt_misc` is used. **If not**, `crd-ctl.sh` falls back to `proot` automatically: install `proot` and an ARM64 `qemu-x86_64-static` (Termux: `pkg install proot qemu-user-x86-64`, or set `PROOT_BIN` / `QEMU_BIN`)
 - `/data/local/crd-rootfs` populated with Debian Bookworm `amd64` + `qemu-x86_64-static` + `chrome-remote-desktop_*.deb` + `xvfb`, `dbus-x11`, `x11-xserver-utils`, `python3`
 - `/data/local/crd/scrcpy-server.jar` (v5.0.1)
 - Termux `clang` (only needed once to compile `root_fb_server`)
@@ -175,7 +176,8 @@ Mouse movement (3s cooldown) and clicks/keys (1.5s cooldown) also send `KEYCODE_
 - **glibc `AI_ADDRCONFIG` with no IPv4 interface**: if Wi-Fi is off, `getaddrinfo("127.0.0.1")` fails with `EAI_ADDRFAMILY`. Adding a temporary IPv4 on `dummy0` works around it during `apt`.
 - **AV1 software encode under QEMU**: desktop Chrome negotiates AV1 by default, which is heavy under `qemu-x86_64-static`. Switch video codec to `VP8` in the client sidebar if available.
 - **HyperOS lockscreen PIN black screen**: Android 14/HyperOS blanks `keyguard_pin_view` even for root `/system/bin/screencap`. Requires disabling `FLAG_SECURE` (e.g. via LSPosed + HyperCeiler with prefs synced to `/data/misc/<uuid>/prefs/com.sevtinge.hyperceiler/`).
-- **Resolution**: `root_fb_server.c` has a fast path for `1080x2400 -> 360x800` and a generic aspect-preserving fallback for other resolutions/rotations. Adjust `OUT_W`/`OUT_H`, `TARGET_W`/`TARGET_H`, and `Xvfb` mode together if you change it.
+- **Resolution**: `root_fb_server.c` has a fast path for `1080x2400 -> 360x800` and a generic aspect-preserving fallback for other resolutions/rotations. `crd-ctl.sh` auto-detects the device resolution from `wm size` (`DEV_W`/`DEV_H`, manually overridable) and passes it to the bridge for touch coordinate mapping; the display/window name defaults to `ro.product.model` (`CRD_DISPLAY_NAME` overrides it). Adjust `OUT_W`/`OUT_H`, `TARGET_W`/`TARGET_H`, and `Xvfb` mode together if you change the output size.
+- **No `CONFIG_BINFMT_MISC` (proot fallback)**: `crd-ctl.sh` checks `/proc/filesystems`; when `binfmt_misc` is unavailable it runs the rootfs through `proot -q <ARM64 qemu-x86_64> -r <rootfs> -b /dev -b /proc -b /sys`. The CRD host runs with `proot -i 1000:1000` instead of `setpriv` (`setresuid` is not permitted inside proot). This is slower than `binfmt_misc`. The x86_64 execution path was verified on realme 5i RMX2030 (crDroid 12.14 / Android 16, kernel 4.14 without `BINFMT_MISC`, Magisk 31.1, Termux arm64 `proot` + `qemu-user-x86-64`).
 - **App root access**: `local.mix4.crd` calls `su`. If Magisk is set to auto-deny, grant it manually in Magisk -> Superuser.
 
 ### License

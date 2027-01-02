@@ -19,6 +19,15 @@ import time
 LOG_PATH = os.environ.get("BRIDGE_LOG", "/var/log/x11_android_bridge.log")
 TARGET_W = 360
 TARGET_H = 800
+WINDOW_TITLE = os.environ.get("WINDOW_TITLE", "Android")
+
+
+def _env_int(name, default):
+    try:
+        value = int(os.environ.get(name, default))
+        return value if value > 0 else default
+    except (TypeError, ValueError):
+        return default
 
 # X11 constants
 ZPixmap = 2
@@ -320,7 +329,7 @@ def main():
         depth, 1, visual, CWOverrideRedirect | (1 << 1) | (1 << 11),
         ctypes.byref(attrs)
     )
-    x11.XStoreName(dpy, win, b"Xiaomi MIX 4")
+    x11.XStoreName(dpy, win, WINDOW_TITLE.encode("utf-8")[:255])
     x11.XMapRaised(dpy, win)
     x11.XFlush(dpy)
     log(f"X11 window created on {display_name.decode()} ({TARGET_W}x{TARGET_H}, depth={depth})")
@@ -338,8 +347,9 @@ def main():
     s_fb, s_ctl = connect_sockets()
     s_fb.settimeout(None)
     s_ctl.settimeout(None)
-    dev_w, dev_h = 1080, 2400
-    log(f"Connected to @scrcpy (control) and @mix4_fb (root raw {TARGET_W}x{TARGET_H})")
+    dev_w = _env_int("DEV_W", 1080)
+    dev_h = _env_int("DEV_H", 2400)
+    log(f"Connected to @scrcpy (control) and @mix4_fb (root raw {TARGET_W}x{TARGET_H}); device {dev_w}x{dev_h}")
 
     stop_event = threading.Event()
     x11_lock = threading.Lock()
